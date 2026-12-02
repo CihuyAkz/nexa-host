@@ -1,0 +1,72 @@
+name: Android CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug:
+    name: Debug APK - ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        abi:
+          - arm64-v8a
+          - armeabi-v7a
+          - x86_64
+          - x86
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build ${{ matrix.abi }}
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug -PtargetAbi=${{ matrix.abi }}
+
+      - name: Prepare APK artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apk_files < <(find app/build/outputs/apk/debug -type f -name '*.apk' | sort)
+          if [[ "${#apk_files[@]}" -ne 1 ]]; then
+            printf 'Expected exactly one APK for %s, found %s\n' "${{ matrix.abi }}" "${#apk_files[@]}"
+            printf '%s\n' "${apk_files[@]}"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "${apk_files[0]}" "dist/NexaHost-${{ matrix.abi }}-debug.apk"
+          sha256sum "dist/NexaHost-${{ matrix.abi }}-debug.apk" > "dist/NexaHost-${{ matrix.abi }}-debug.apk.sha256"
+
+      - name: Upload ${{ matrix.abi }} artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexahost-debug-${{ matrix.abi }}-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14

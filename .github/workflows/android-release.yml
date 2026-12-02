@@ -1,0 +1,217 @@
+name: Android Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare-signing:
+    name: Create or Restore Stable Release Keystore
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Create keystore once or restore the existing one
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.REPO_TOKEN }}
+          REPO_TOKEN: ${{ secrets.REPO_TOKEN }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore_path="$RUNNER_TEMP/nexahost-release.p12"
+          default_alias="nexahost-release"
+
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" ]]; then
+            for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              if [[ -z "${!name:-}" ]]; then
+                printf 'Keystore secret exists, but %s is missing. Restore the missing secret before building.\n' "$name"
+                exit 1
+              fi
+            done
+
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+            test -s "$keystore_path"
+            keytool -list -keystore "$keystore_path" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+            echo "Existing NexaHost release keystore restored."
+          else
+            if [[ -n "${ANDROID_KEYSTORE_PASSWORD:-}${ANDROID_KEY_ALIAS:-}${ANDROID_KEY_PASSWORD:-}" ]]; then
+              echo "Partial signing secrets found without ANDROID_KEYSTORE_BASE64. Refusing to create a different signing identity."
+              exit 1
+            fi
+
+            if [[ -z "${REPO_TOKEN:-}" ]]; then
+              echo "Missing repository secret REPO_TOKEN. Add a token that can write repository Actions secrets, then rerun this workflow."
+              exit 1
+            fi
+
+            signing_password="$(printf '%s' "$REPO_TOKEN" | sha256sum | cut -d' ' -f1)"
+            key_alias="$default_alias"
+            echo "::add-mask::$signing_password"
+
+            keytool -genkeypair -v -noprompt \
+              -keystore "$keystore_path" \
+              -storetype PKCS12 \
+              -storepass "$signing_password" \
+              -keypass "$signing_password" \
+              -alias "$key_alias" \
+              -keyalg RSA \
+              -keysize 3072 \
+              -sigalg SHA256withRSA \
+              -validity 10000 \
+              -dname "CN=NexaHost Release, OU=Android, O=NexaHost, L=Jakarta, ST=Jakarta, C=ID"
+
+            base64 -w 0 "$keystore_path" | gh secret set ANDROID_KEYSTORE_BASE64 --repo "$GITHUB_REPOSITORY"
+            printf '%s' "$signing_password" | gh secret set ANDROID_KEYSTORE_PASSWORD --repo "$GITHUB_REPOSITORY"
+            printf '%s' "$key_alias" | gh secret set ANDROID_KEY_ALIAS --repo "$GITHUB_REPOSITORY"
+            printf '%s' "$signing_password" | gh secret set ANDROID_KEY_PASSWORD --repo "$GITHUB_REPOSITORY"
+
+            echo "A new NexaHost release keystore was generated and saved to repository Actions secrets."
+          fi
+
+          mkdir -p "$RUNNER_TEMP/nexahost-signing"
+          cp "$keystore_path" "$RUNNER_TEMP/nexahost-signing/nexahost-release.p12"
+
+      - name: Share encrypted keystore with ABI build jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexahost-release-signing-keystore
+          path: ${{ runner.temp }}/nexahost-signing/nexahost-release.p12
+          if-no-files-found: error
+          retention-days: 1
+
+  build-release:
+    name: Signed Release APK - ${{ matrix.abi }}
+    needs: prepare-signing
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        abi:
+          - arm64-v8a
+          - armeabi-v7a
+          - x86_64
+          - x86
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Download stable release keystore
+        uses: actions/download-artifact@v8
+        with:
+          name: nexahost-release-signing-keystore
+          path: ${{ runner.temp }}/nexahost-signing
+
+      - name: Build signed ${{ matrix.abi }} release
+        shell: bash
+        env:
+          REPO_TOKEN: ${{ secrets.REPO_TOKEN }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore_path="$RUNNER_TEMP/nexahost-signing/nexahost-release.p12"
+          test -s "$keystore_path"
+
+          if [[ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]]; then
+            signing_password="$ANDROID_KEYSTORE_PASSWORD"
+            key_password="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            key_alias="${ANDROID_KEY_ALIAS:-nexahost-release}"
+          else
+            if [[ -z "${REPO_TOKEN:-}" ]]; then
+              echo "Signing password is unavailable. Keep the generated Android signing secrets and REPO_TOKEN configured for the first run."
+              exit 1
+            fi
+            signing_password="$(printf '%s' "$REPO_TOKEN" | sha256sum | cut -d' ' -f1)"
+            key_password="$signing_password"
+            key_alias="nexahost-release"
+          fi
+
+          echo "::add-mask::$signing_password"
+          echo "::add-mask::$key_password"
+          keytool -list -keystore "$keystore_path" -storepass "$signing_password" -alias "$key_alias" >/dev/null
+
+          export ANDROID_KEYSTORE_PATH="$keystore_path"
+          export ANDROID_KEYSTORE_PASSWORD="$signing_password"
+          export ANDROID_KEY_ALIAS="$key_alias"
+          export ANDROID_KEY_PASSWORD="$key_password"
+          unset REPO_TOKEN
+
+          ./gradlew --no-daemon --stacktrace :app:assembleRelease -PtargetAbi=${{ matrix.abi }}
+
+      - name: Prepare release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apk_files < <(find app/build/outputs/apk/release -type f -name '*.apk' | sort)
+          if [[ "${#apk_files[@]}" -ne 1 ]]; then
+            printf 'Expected exactly one APK for %s, found %s\n' "${{ matrix.abi }}" "${#apk_files[@]}"
+            printf '%s\n' "${apk_files[@]}"
+            exit 1
+          fi
+          mkdir -p dist
+          cp "${apk_files[0]}" "dist/NexaHost-${{ matrix.abi }}-release.apk"
+          sha256sum "dist/NexaHost-${{ matrix.abi }}-release.apk" > "dist/NexaHost-${{ matrix.abi }}-release.apk.sha256"
+
+      - name: Upload ${{ matrix.abi }} release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nexahost-release-${{ matrix.abi }}-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: build-release
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all ABI artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: nexahost-release-*-${{ github.sha }}
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          files: release-assets/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

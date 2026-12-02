@@ -1,0 +1,54 @@
+Lanjutkan pengembangan NexaHost Android dari project ZIP terbaru yang saya lampirkan.
+
+WAJIB BACA PROJECT_AUDIT_HANDOFF.md, README.md, dan CHANGELOG.md sebelum mengubah source. Periksa source aktual dan jalankan audit; jangan menganggap fitur selesai hanya karena tertulis dalam dokumen.
+
+VERSI APP HARUS TETAP v0.1.0.
+- versionCode = 1
+- versionName = "0.1.0"
+- Label versi di About dan User-Agent downloader juga harus konsisten 0.1.0.
+- Jangan menaikkan versi ke 0.2.0 atau versi lain kecuali saya minta secara eksplisit.
+
+Stack project:
+- Kotlin + Jetpack Compose
+- minSdk 26, compileSdk 36, targetSdk 28 (sengaja, agar exec runtime dari storage privat bisa jalan di Android 10 ke atas)
+- JDK 17
+- AGP 9.3.1, Kotlin 2.4.21, Gradle 9.5.0
+- AGP 9 built-in Kotlin aktif; jangan menambahkan plugin org.jetbrains.kotlin.android.
+
+Arah UI wajib dipertahankan:
+- Home hanya menampilkan title "Nexa : Local Hosting" dan server yang dipin user.
+- Dashboard untuk membuat dan mengelola server.
+- About menampilkan "Made By @CihuyAkzYT" dan link YouTube yang sudah ada di source.
+- Tema hitam dengan aksen/gradient biru.
+- Liquid Glass hanya untuk bottom navigation Home, Dashboard, About. Kartu, tombol, form, dan dialog lain tetap Material/minimalist biasa.
+- Default loader Paper; dukungan auto-download saat ini ada untuk Vanilla, Paper, Folia, Purpur, Fabric. Jangan klaim installer Spigot/Forge/NeoForge/Quilt sudah lengkap.
+- Default hanya 1 server aktif. Server kedua perlu warning konfirmasi eksplisit. Jangan melewati proteksi thermal/memori Android.
+- Server icon harus menjadi PNG 64x64.
+
+Fitur File Manager yang sudah ditambahkan ke source:
+- Dibuka dari Server Details.
+- Mengatur direktori aktual filesDir/server-data/<server-id> yang dipakai ProcessBuilder.
+- Browse folder, upload dari document picker (maks 1.5 GB), baca/edit file teks didukung (maks 1 MB), export, buat file/folder, rename, delete rekursif dengan konfirmasi.
+- Operasi yang mengubah file dikunci saat server target berjalan.
+- Folder SAF .NexaHost belum menjadi mirror data server live; jangan mengklaim sudah sinkron.
+
+Fitur Console yang sudah ditambahkan/diintegrasikan ke source:
+- Dialog Console terpisah dari Server Details.
+- Live output, command input ke stdin proses server, auto-scroll, timestamp, penekanan error/warning, copy visible buffer, export full log, clear display, stop server.
+- Clear display hanya menghapus buffer UI/in-memory; file log tersimpan tidak dihapus.
+- Output proses disimpan ke server-data/<server-id>/logs/nexahost-console.log dan buffer UI dibatasi 350 baris.
+
+Prioritas kerja selanjutnya:
+0. Uji paling awal di perangkat: apakah runtime Java di filesDir/runtimes bisa dieksekusi (targetSdk sudah diturunkan ke 28 untuk ini). Gunakan Settings > Run compatibility check di Android 10, 11, 12, 13, 14, 15, 16 dan laporkan hasilnya.
+1. Build sungguhan dengan Android Studio/JDK 17/Android SDK 36 dan perbaiki error kompilasi.
+2. Uji File Manager: upload, text editor, export, create, rename, delete, path containment, file besar, serta lock ketika server aktif.
+3. Uji Console dengan proses dummy lalu server nyata: output stdout/stderr, command, timestamp, clear display, copy/export, graceful stop.
+4. Uji SAF permission, runtime Android ABI, artifact downloader, foreground service, port check, dan multi-server lock pada perangkat.
+5. Perbarui PROJECT_AUDIT_HANDOFF.md dan CHANGELOG.md setiap perubahan.
+
+Jangan klaim APK berhasil dibuat atau hosting Minecraft berjalan sebelum ada hasil build dan uji langsung. Jika membuat atau mengubah kode, berikan full file/script dan jangan menambahkan komentar di source code.
+
+
+Catatan sesi audit lanjutan: perbaikan di CHANGELOG (audit follow-up) belum pernah dikompilasi. NexaHostApp.kt belum diaudit penuh.
+
+Fitur Host Devices (source only, belum dikompilasi/diuji): server bisa dijalankan di "This device (Local)" atau di perangkat remote lewat SSH (JSch). Lihat bagian 7.2 di PROJECT_AUDIT_HANDOFF.md. Ikon app sudah diganti dengan gambar dari user (adaptive icon di res/mipmap-*). Uji dengan host SSH nyata dan pastikan versi JSch di build.gradle.kts bisa di-resolve.

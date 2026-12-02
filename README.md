@@ -1,4 +1,3 @@
-
 <p align="center">
   <img src="assets/20261202_133637.png" width="100%" alt="NEXA MCSERVERHOST">
 </p>
@@ -21,6 +20,7 @@ NexaHost adalah aplikasi Android native untuk membuat, mengatur, dan menjalankan
 - [Teknologi](#teknologi)
 - [Persyaratan](#persyaratan)
 - [Build dari Source](#build-dari-source)
+- [Automated GitHub Actions Build](#automated-github-actions-build)
 - [Cara Memulai](#cara-memulai)
 - [Struktur Proyek](#struktur-proyek)
 - [Batasan Saat Ini](#batasan-saat-ini)
@@ -192,6 +192,74 @@ app/build/outputs/apk/debug/app-debug.apk
 
 Project menggunakan script bootstrap `gradlew` dan `gradlew.bat` khusus; Gradle 9.5.0 akan digunakan. Jika versi tersebut belum tersedia secara lokal, script akan mengunduh distribusi yang dipatok dan memverifikasi SHA-256 sebelum mengekstraknya.
 
+## Automated GitHub Actions Build
+
+Repository menyediakan dua workflow di `.github/workflows/`:
+
+- **Android CI (`android-ci.yml`):** berjalan saat push, pull request, atau manual dispatch. Workflow membuat empat job Debug terpisah untuk `arm64-v8a`, `armeabi-v7a`, `x86_64`, dan `x86`. Setiap job mengunggah APK serta file SHA-256 masing-masing.
+- **Android Release (`android-release.yml`):** berjalan saat tag `v*` dibuat atau melalui manual dispatch. Workflow menyiapkan satu release keystore yang stabil, lalu menjalankan empat job Release secara paralel. Jika dipicu oleh tag dan seluruh ABI berhasil, APK dan checksum diterbitkan ke GitHub Release.
+
+Setiap ABI memiliki runner dan artifact sendiri. `fail-fast: false` memastikan kegagalan satu arsitektur tidak membatalkan tiga job lainnya. Workflow CI membatalkan run lama pada ref yang sama saat ada commit baru. Workflow Release tidak dibatalkan otomatis.
+
+### Setup otomatis keystore
+
+Keystore Release dibuat otomatis pada workflow Release pertama, lalu disimpan sebagai GitHub Actions repository secrets. Untuk mengaktifkannya, tambahkan **satu secret** di repository:
+
+1. Buka **Settings → Secrets and variables → Actions**.
+2. Pilih **New repository secret**.
+3. Isi nama secret `REPO_TOKEN`.
+4. Isi nilainya dengan GitHub Personal Access Token yang memiliki izin menulis repository Actions secrets.
+
+Untuk fine-grained token, berikan akses hanya ke repository ini dengan **Secrets: Read and write**. Untuk classic token, gunakan scope `repo`. Akun pemilik token juga harus memiliki akses yang cukup ke repository. Token dipakai workflow untuk menyimpan signing secrets otomatis. Pada build pertama saja, workflow juga menurunkan password keystore dari hash SHA-256 token tersebut; password hasilnya langsung disimpan sebagai Actions secret. Token tidak diteruskan ke proses Gradle dan tidak ditulis ke source code atau commit.
+
+Pada build pertama, workflow:
+
+- Membuat pasangan signing key Android menggunakan `keytool`.
+- Menyimpan keystore dan kredensialnya sebagai `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, dan `ANDROID_KEY_PASSWORD` di repository Actions secrets.
+- Membagikan salinan keystore terenkripsi melalui artifact sementara agar empat job ABI pada run pertama menggunakan key yang sama.
+
+Build Release berikutnya mengambil keystore yang sama dari Actions secrets. Tidak perlu membuat keystore manual atau mengunggah file keystore sendiri. Artifact keystore sementara hanya disimpan selama satu hari dan tidak berisi password signing.
+
+**Jangan hapus, timpa, atau regenerasi** `ANDROID_KEYSTORE_BASE64` dan tiga signing secrets lainnya setelah APK Release mulai dibagikan. Semua update aplikasi harus menggunakan sertifikat yang sama. Jika signing key hilang atau diganti, Android tidak akan menerima APK baru sebagai pembaruan atas instalasi yang ditandatangani dengan key lama.
+
+### Update aplikasi dengan versi yang sama
+
+Identitas aplikasi saat ini dipertahankan sebagai:
+
+- `applicationId`: `com.nexahost.app`
+- `versionCode`: `1`
+- `versionName`: `0.1.0`
+
+Build Release berikutnya tetap dapat menggunakan `versionCode` dan `versionName` yang sama untuk memasang ulang/memperbarui instalasi yang sama selama `applicationId` dan signing certificate tidak berubah. `versionCode` tidak boleh lebih rendah dari yang sudah terpasang. Jangan uninstall aplikasi lama ketika memasang update jika ingin mempertahankan data aplikasi.
+
+Gunakan APK Release untuk update antar-build Release. APK Debug memakai debug signing key dan bukan jalur update yang kompatibel dengan APK Release.
+
+### Artifact arsitektur
+
+| Nama arsitektur | ABI |
+|---|---|
+| ARM 64-bit | `arm64-v8a` |
+| ARM 32-bit | `armeabi-v7a` |
+| Intel/AMD 64-bit | `x86_64` |
+| Intel 32-bit | `x86` |
+
+Unduh APK yang sesuai dengan ABI perangkat Android. Build lokal tanpa properti `targetAbi` tetap menghasilkan APK universal:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+Untuk build satu ABI secara lokal:
+
+```bash
+./gradlew :app:assembleDebug -PtargetAbi=arm64-v8a
+./gradlew :app:assembleDebug -PtargetAbi=armeabi-v7a
+./gradlew :app:assembleDebug -PtargetAbi=x86_64
+./gradlew :app:assembleDebug -PtargetAbi=x86
+```
+
+Source saat ini tidak berisi library native `.so` atau target NDK. Pemisahan ABI pada workflow mengemas aplikasi Kotlin yang sama sebagai APK terpisah; workflow ini tidak membangun atau menyertakan Java runtime Android untuk menjalankan Minecraft server.
+
 ## Cara Memulai
 
 ### Hosting lokal
@@ -231,6 +299,7 @@ NexaHostAndroid/
 │       │   └── ui/            # Compose screens dan dialogs
 │       ├── res/               # Resource dan icon aplikasi
 │       └── AndroidManifest.xml
+├── .github/workflows/         # Android CI dan Release jobs
 ├── README.md
 ├── CHANGELOG.md
 ├── PROJECT_AUDIT_HANDOFF.md
