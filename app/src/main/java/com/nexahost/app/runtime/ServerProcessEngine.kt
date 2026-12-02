@@ -3,7 +3,6 @@ package com.nexahost.app.runtime
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import com.nexahost.app.data.ServerConfig
 import com.nexahost.app.service.ServerHostService
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -306,8 +305,10 @@ object ServerProcessEngine {
     }
 
     private fun readPid(process: Process): Int? {
-        if (Build.VERSION.SDK_INT < 33) return null
-        return runCatching { process.pid().toInt() }.getOrNull()
+        return runCatching {
+            val pidMethod = Process::class.java.getMethod("pid")
+            (pidMethod.invoke(process) as? Number)?.toInt()
+        }.getOrNull()
     }
 
     private fun now(): String = LocalTime.now().format(timeFormatter)

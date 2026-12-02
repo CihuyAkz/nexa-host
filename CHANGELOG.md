@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.0 — 2026-12-02 (CI build diagnostics)
+
+The first GitHub Actions CI run exposed compile-time issues across all four ABI jobs. The run failed before producing APK artifacts.
+
+- Updated `compileSdk` and CI/Release SDK installation from API 36 to API 37 to satisfy the Compose 1.12.1 AAR metadata requirement. Build Tools remain at 36.0.0 for AGP 9.3.1.
+- Changed child-process PID lookup to reflection so Kotlin compilation does not require a direct `Process.pid()` reference from the Android compile stubs; the PID remains optional when that method is unavailable at runtime.
+- Updated README, build workflow documentation, and audit handoff to reflect the API 37 compile toolchain while keeping `targetSdk` at 28.
+- A successful Gradle build is still pending; rerun GitHub Actions to validate these fixes.
+
 ## 0.1.0 — 2026-12-02 (automated signing and CI workflows)
 
 Source-only workflow/configuration update; Android compilation and device installation remain unverified.

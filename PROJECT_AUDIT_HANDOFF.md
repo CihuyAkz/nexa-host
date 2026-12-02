@@ -269,9 +269,9 @@ Known remote limits: exit code of the remote process is not available; crashes s
 
 ## 8. Known gaps and risks
 
-0. **Exec-from-app-storage (mitigated, unverified).** targetSdk is now 28 to address the point below. Whether this actually works on each of Android 10 to 16 must be confirmed on devices with Settings > Android compatibility > Run compatibility check. If it fails: launch the runtime through the system linker, or ship the runtime inside the APK as native libraries. Original description: Runtimes are unpacked into `filesDir/runtimes` and launched with `ProcessBuilder`. On Android 10+ the platform generally refuses to exec files from an app's writable data directory for apps targeting API 29 or higher, and this app targets 36. `java -version` at import may fail with permission denied even for a correct arm64 runtime. This needs an early on-device test and a decision from the user: lower targetSdk (not Play-compatible, behavior differs by Android version), or ship the runtime as native libraries so it lives in the read-only native library directory. Neither has been changed.
+0. **Exec-from-app-storage (mitigated, unverified).** targetSdk is now 28 to address the point below. Whether this actually works on each of Android 10 to 16 must be confirmed on devices with Settings > Android compatibility > Run compatibility check. If it fails: launch the runtime through the system linker, or ship the runtime inside the APK as native libraries. Runtimes are unpacked into `filesDir/runtimes` and launched with `ProcessBuilder`. On Android 10+ the platform can restrict execution of files from an app's writable data directory when the app targets API 29 or higher. This project currently targets API 28; `compileSdk` is 37 and does not change runtime behavior. `java -version` at import and runtime execution still need to be tested on physical devices with compatible Android Java runtimes.
 
-1. **Full Android build is still unverified.** Run Gradle Sync and `:app:assembleDebug` in Android Studio with JDK 17 and Android SDK 36. Fix compile diagnostics from the actual AGP/Compose toolchain.
+1. **Full Android build is still unverified.** Run Gradle Sync and `:app:assembleDebug` in Android Studio with JDK 17 and Android SDK 37. Fix compile diagnostics from the actual AGP/Compose toolchain.
 2. **File Manager device testing is outstanding.** Verify picker behavior, upload size rejection, text editing, export destinations, create/rename/delete, recursive directory deletion, path containment, and write locking while a server is running.
 3. **Console device testing is outstanding.** Use a harmless dummy Java process first, then a Minecraft server. Verify merged stdout/stderr, timestamping, command delivery, auto-scroll, clear display, clipboard copy, full log export, and graceful stop.
 4. **Workspace mirror is incomplete.** Live server files stay in private app storage. SAF folders are not synchronized with world/config/plugins/mods/JAR/logs.
@@ -291,7 +291,7 @@ Known remote limits: exit code of the remote process is not available; crashes s
 
 1. Run `sh -n gradlew`.
 2. Parse `app/src/main/AndroidManifest.xml`.
-3. Open in Android Studio with JDK 17 and Android SDK 36.
+3. Open in Android Studio with JDK 17 and Android SDK 37.
 4. Run Gradle Sync and `./gradlew :app:assembleDebug`.
 5. Fix real compile errors before adding more features.
 

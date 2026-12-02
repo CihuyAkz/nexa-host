@@ -156,7 +156,7 @@ Pengunduh memiliki pemeriksaan HTTPS, validasi JAR/ZIP, batas ukuran artefak, pe
 | Komponen | Versi / nilai |
 |---|---|
 | Minimum Android SDK | 26 (Android 8.0) |
-| Compile SDK | 36 |
+| Compile SDK | 37 |
 | Target SDK | 28 |
 | JDK untuk build | 17 |
 | Android Gradle Plugin | 9.3.1 |
@@ -170,7 +170,7 @@ Target SDK aplikasi saat ini sengaja berada di API 28 untuk kebutuhan eksekusi J
 
 1. Clone repository atau unduh source code.
 2. Buka folder `NexaHostAndroid` sebagai project di Android Studio.
-3. Pastikan JDK 17 dan Android SDK 36 tersedia.
+3. Pastikan JDK 17 dan Android SDK 37 tersedia. Build Tools 36.0.0 digunakan bersama Android Gradle Plugin 9.3.1.
 4. Jalankan Gradle Sync.
 5. Build debug APK menggunakan perintah berikut dari root project:
 

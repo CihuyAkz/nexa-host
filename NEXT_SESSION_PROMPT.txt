@@ -40,7 +40,7 @@ Fitur Console yang sudah ditambahkan/diintegrasikan ke source:
 
 Prioritas kerja selanjutnya:
 0. Uji paling awal di perangkat: apakah runtime Java di filesDir/runtimes bisa dieksekusi (targetSdk sudah diturunkan ke 28 untuk ini). Gunakan Settings > Run compatibility check di Android 10, 11, 12, 13, 14, 15, 16 dan laporkan hasilnya.
-1. Build sungguhan dengan Android Studio/JDK 17/Android SDK 36 dan perbaiki error kompilasi.
+1. Build sungguhan dengan Android Studio/JDK 17/Android SDK 37 dan perbaiki error kompilasi.
 2. Uji File Manager: upload, text editor, export, create, rename, delete, path containment, file besar, serta lock ketika server aktif.
 3. Uji Console dengan proses dummy lalu server nyata: output stdout/stderr, command, timestamp, clear display, copy/export, graceful stop.
 4. Uji SAF permission, runtime Android ABI, artifact downloader, foreground service, port check, dan multi-server lock pada perangkat.

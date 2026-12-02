@@ -10,6 +10,16 @@
 
 Each ABI is a separate matrix job on an isolated hosted runner. `fail-fast: false` allows the remaining architecture builds to finish if one job fails. `max-parallel: 4` allows the four builds to run concurrently. The CI workflow cancels older runs for the same ref, so commits pushed in quick succession do not create a long queue of obsolete builds.
 
+## Build toolchain
+
+- JDK: 17
+- Android Gradle Plugin: 9.3.1
+- Compile SDK: Android API 37
+- SDK Build Tools: 36.0.0 (AGP 9.3.1 default)
+- Gradle: 9.5.0
+
+The CI and Release jobs install `platforms;android-37` and `build-tools;36.0.0`. The app's `targetSdk` remains 28; changing `compileSdk` does not opt the app into newer runtime behavior.
+
 ## Supported ABI targets
 
 | Display name | Gradle `targetAbi` value |

@@ -22,7 +22,7 @@ val releaseSigningEnabled = listOf(
 
 android {
     namespace = "com.nexahost.app"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.nexahost.app"
