@@ -2,6 +2,7 @@
 <p align="center">
   <img src="assets/20261202_133637.png" width="100%" alt="NEXA MCSERVERHOST">
 </p>
+
 # NexaHost Android
 
 **Kelola dan jalankan Minecraft Java Server dari Android — secara lokal atau melalui SSH ke perangkat host lain.**
